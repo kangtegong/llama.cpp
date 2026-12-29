@@ -565,6 +565,42 @@ static void test_loops(testing & t) {
         "1x1y2x2y"
     );
 
+    test_template(t, "continue keeps the output of its if block",
+        "{% for i in range(3) %}a{{ i }}{% if i == 1 %}X{% continue %}{% endif %}b{% endfor %}",
+        json::object(),
+        "a0ba1Xa2b"
+    );
+
+    test_template(t, "break keeps the output of its if block",
+        "{% for i in range(3) %}a{{ i }}{% if i == 1 %}X{% break %}{% endif %}b{% endfor %}",
+        json::object(),
+        "a0ba1X"
+    );
+
+    test_template(t, "continue keeps the output of nested if blocks",
+        "{% for i in range(2) %}{% if i == 5 %}n{% else %}A{% if i == 0 %}B{% continue %}{% endif %}C{% endif %}D{% endfor %}",
+        json::object(),
+        "ABACD"
+    );
+
+    test_template(t, "continue drops the output of a filter block",
+        "{% for i in range(2) %}<{% filter upper %}a{% if i == 0 %}b{% continue %}{% endif %}c{% endfilter %}>{% endfor %}",
+        json::object(),
+        "<<AC>"
+    );
+
+    test_template(t, "continue in a nested for else keeps the output",
+        "{% for i in range(2) %}a{% for j in [] %}x{% else %}E{{ i }}{% continue %}{% endfor %}b{% endfor %}",
+        json::object(),
+        "aE0aE1"
+    );
+
+    test_template(t, "break in a nested for else keeps the output",
+        "{% for i in range(3) %}a{% for j in [] %}x{% else %}E{% if i == 1 %}B{% break %}{% endif %}{% endfor %}b{% endfor %}",
+        json::object(),
+        "aEbaEB"
+    );
+
     test_template(t, "loop assignments do not persist between iterations",
         "{% for i in [1, 2] %}{% if i == 1 %}{% set x = 7 %}{% endif %}{{ x is defined }};{% endfor %}",
         json::object(),

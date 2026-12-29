@@ -262,10 +262,16 @@ struct for_statement : public statement {
     }
 };
 
+// thrown by break and continue, caught by the loop
+struct loop_control_signal : public std::exception {
+    // what the blocks between the statement and its loop have output so far
+    value output = mk_val<value_string>();
+};
+
 struct break_statement : public statement {
     std::string type() const override { return "Break"; }
 
-    struct signal : public std::exception {
+    struct signal : public loop_control_signal {
         const char* what() const noexcept override {
             return "Break statement executed";
         }
@@ -279,7 +285,7 @@ struct break_statement : public statement {
 struct continue_statement : public statement {
     std::string type() const override { return "Continue"; }
 
-    struct signal : public std::exception {
+    struct signal : public loop_control_signal {
         const char* what() const noexcept override {
             return "Continue statement executed";
         }

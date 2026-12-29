@@ -20,11 +20,44 @@ void enable_debug(bool enable) {
     g_jinja_debug = enable;
 }
 
+// execute the statements of a block that prints into the enclosing loop (if, for else)
+static void exec_statements_into(const statements & stmts, context & ctx, const value_array & out) {
+    std::exception_ptr pending;
+    try {
+        for (const auto & stmt : stmts) {
+            JJ_DEBUG("Executing statement of type %s", stmt->type().c_str());
+            out->push_back(stmt->execute(ctx));
+        }
+    } catch (loop_control_signal & sig) {
+        // break or continue: pass what this block has output so far on to the loop
+        out->push_back(sig.output);
+        value_string str = mk_val<value_string>();
+        gather_string_parts_recursive(out, str);
+        sig.output = str;
+        pending = std::current_exception();
+    }
+    // throw outside the catch, as in statement::execute
+    if (pending) {
+        std::rethrow_exception(pending);
+    }
+}
+
 static value_string exec_statements(const statements & stmts, context & ctx) {
     auto result = mk_val<value_array>();
-    for (const auto & stmt : stmts) {
-        JJ_DEBUG("Executing statement of type %s", stmt->type().c_str());
-        result->push_back(stmt->execute(ctx));
+    std::exception_ptr pending;
+    try {
+        for (const auto & stmt : stmts) {
+            JJ_DEBUG("Executing statement of type %s", stmt->type().c_str());
+            result->push_back(stmt->execute(ctx));
+        }
+    } catch (loop_control_signal & sig) {
+        // break or continue: the output of a captured block is dropped
+        sig.output = mk_val<value_string>();
+        pending = std::current_exception();
+    }
+    // throw outside the catch, as in statement::execute
+    if (pending) {
+        std::rethrow_exception(pending);
     }
     // convert to string parts
     value_string str = mk_val<value_string>();
@@ -518,15 +551,11 @@ value if_statement::execute_impl(context & ctx) const {
 
     auto out = mk_val<value_array>();
     if (test_val->as_bool()) {
-        for (auto & stmt : body) {
-            JJ_DEBUG("IF --> Executing THEN body, current block: %s", stmt->type().c_str());
-            out->push_back(stmt->execute(ctx));
-        }
+        JJ_DEBUG("%s", "IF --> Executing THEN body");
+        exec_statements_into(body, ctx, out);
     } else {
-        for (auto & stmt : alternate) {
-            JJ_DEBUG("IF --> Executing ELSE body, current block: %s", stmt->type().c_str());
-            out->push_back(stmt->execute(ctx));
-        }
+        JJ_DEBUG("%s", "IF --> Executing ELSE body");
+        exec_statements_into(alternate, ctx, out);
     }
     // convert to string parts
     value_string str = mk_val<value_string>();
@@ -701,9 +730,11 @@ value for_statement::execute_impl(context & ctx) const {
                 value val = stmt->execute(loop_scope);
                 result->push_back(val);
             }
-        } catch (const continue_statement::signal &) {
+        } catch (const continue_statement::signal & sig) {
+            result->push_back(sig.output);
             continue;
-        } catch (const break_statement::signal &) {
+        } catch (const break_statement::signal & sig) {
+            result->push_back(sig.output);
             break;
         }
         noIteration = false;
@@ -711,10 +742,7 @@ value for_statement::execute_impl(context & ctx) const {
 
     JJ_DEBUG("For loop complete, total iterations: %zu", filtered_items.size());
     if (noIteration) {
-        for (auto & stmt : default_block) {
-            value val = stmt->execute(ctx);
-            result->push_back(val);
-        }
+        exec_statements_into(default_block, ctx, result);
     }
 
     // convert to string parts
