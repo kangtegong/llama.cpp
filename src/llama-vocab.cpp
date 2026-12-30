@@ -3822,6 +3822,12 @@ void llama_vocab::impl::load(llama_model_loader & ml, const LLM_KV & kv) {
             for (const auto * token : {"<unk>", "<s>", "<|endoftext|>"}) {
                 _set_token_attr(token, LLAMA_TOKEN_ATTR_RSTRIP, false);
             }
+        } else if (type == LLAMA_VOCAB_TYPE_SPM && _contains_any(general_arch, {"phi3", "phimoe"})) {
+            for (const auto * token : {"</s>", "<|assistant|>", "<|system|>", "<|end|>", "<|user|>", "<|placeholder1|>", "<|placeholder2|>", "<|placeholder3|>", "<|placeholder4|>", "<|placeholder5|>", "<|placeholder6|>"}) {
+                if (token_to_id.count(token) > 0) {
+                    _set_token_attr(token, LLAMA_TOKEN_ATTR_RSTRIP, true);
+                }
+            }
         } else if (general_arch == "aion") {
             for (const auto * token : {"<|assistant|>", "<|end|>", "<|user|>", "<|system|>", "<|tool|>", "<|/tool|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_response|>", "<|tag|>"}) {
                 if (token_to_id.count(token) > 0) {
